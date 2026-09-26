@@ -1,0 +1,12 @@
+<resources>
+    <string name="notes_title">Notes</string>
+    <string name="notes_input_label">New note</string>
+    <string name="notes_add">Add</string>
+    <string name="notes_delete">Delete</string>
+    <string name="notes_delete_description">Delete note %1$s</string>
+    <string name="notes_empty">No notes yet. Add your first one above.</string>
+    <string name="notes_error_title_blank">Title can\'t be empty.</string>
+    <string name="notes_error_title_too_long">Title can\'t be longer than %1$d characters.</string>
+    <string name="notes_message_added">Note added</string>
+    <string name="notes_message_deleted">Note deleted</string>
+</resources>
