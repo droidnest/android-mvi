@@ -1,23 +1,25 @@
 package io.droidnest.android_mvi.feature.notes.presentation
 
 import androidx.lifecycle.SavedStateHandle
-import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.droidnest.android_mvi.core.domain.time.FakeTimeProvider
 import io.droidnest.android_mvi.core.presentation.format.DateTimeTextFormatter
 import io.droidnest.android_mvi.core.presentation.text.UiText
 import io.droidnest.android_mvi.core.testing.MainDispatcherRule
 import io.droidnest.android_mvi.feature.notes.domain.aNote
-import io.droidnest.android_mvi.feature.notes.domain.model.Note
 import io.droidnest.android_mvi.feature.notes.domain.repository.FakeNotesRepository
 import io.droidnest.android_mvi.feature.notes.domain.usecase.AddNoteUseCase
-import io.droidnest.android_mvi.feature.notes.presentation.R
 import io.droidnest.android_mvi.feature.notes.presentation.model.NoteUiModel
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class NotesViewModelTest {
 
     @get:Rule
@@ -36,134 +38,147 @@ class NotesViewModelTest {
         dateTimeTextFormatter = dateTimeTextFormatter,
     )
 
+    /** `uiState` is `stateIn(WhileSubscribed)`: it only reflects upstream flows while collected, like on screen. */
+    private fun TestScope.subscribe(sut: NotesViewModel) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { sut.uiState.collect {} }
+    }
+
     @Test
-    fun `given database has not emitted yet, when created, then notes are Loading`() {
+    fun `given database has not emitted yet, when observed, then notes are Loading`() = runTest {
         val sut = createSut(notesRepository = FakeNotesRepository(initialNotes = null))
 
-        assertThat(sut.state.value.notes).isEqualTo(NotesListState.Loading)
+        subscribe(sut)
+
+        assertThat(sut.uiState.value.notes).isEqualTo(NotesListState.Loading)
     }
 
     @Test
-    fun `given no notes, when created, then notes are Empty`() {
+    fun `given no notes, when observed, then notes are Empty`() = runTest {
         val sut = createSut(notesRepository = FakeNotesRepository(initialNotes = emptyList()))
 
-        assertThat(sut.state.value.notes).isEqualTo(NotesListState.Empty)
+        subscribe(sut)
+
+        assertThat(sut.uiState.value.notes).isEqualTo(NotesListState.Empty)
     }
 
     @Test
-    fun `given stored notes, when created, then shows them newest first as ui models`() {
+    fun `given stored notes, when observed, then shows them newest first as ui models`() = runTest {
         // Given
-        val notes: List<Note> = listOf(aNote(id = 1, createdAtMillis = 10L), aNote(id = 2, createdAtMillis = 20L))
+        val notesRepository = FakeNotesRepository(initialNotes = listOf(aNote(id = 1, createdAtMillis = 10L), aNote(id = 2, createdAtMillis = 20L)))
+        val sut = createSut(notesRepository = notesRepository)
 
         // When
-        val sut = createSut(notesRepository = FakeNotesRepository(initialNotes = notes))
+        subscribe(sut)
 
         // Then
-        val expected = NotesListState.Content(
+        val expected = NotesListState.Success(
             persistentListOf(
                 NoteUiModel(id = 2, title = "note 2", createdAt = "at 20"),
                 NoteUiModel(id = 1, title = "note 1", createdAt = "at 10"),
             ),
         )
-        assertThat(sut.state.value.notes).isEqualTo(expected)
+        assertThat(sut.uiState.value.notes).isEqualTo(expected)
     }
 
     @Test
-    fun `when DraftTitleChanged, then updates draft and enables add`() {
+    fun `when onDraftTitleChange, then updates the draft title`() {
         val sut = createSut()
 
-        sut.onIntent(NotesIntent.DraftTitleChanged("Buy milk"))
+        sut.onDraftTitleChange("Buy milk")
 
-        assertThat(sut.state.value.draftTitle).isEqualTo("Buy milk")
-        assertThat(sut.state.value.isAddEnabled).isTrue()
+        assertThat(sut.draftTitle).isEqualTo("Buy milk")
     }
 
     @Test
     fun `given draft typed, when ViewModel is recreated after process death, then draft is restored`() {
         // Given
         val savedStateHandle = SavedStateHandle()
-        createSut(savedStateHandle = savedStateHandle).onIntent(NotesIntent.DraftTitleChanged("unsaved"))
+        createSut(savedStateHandle = savedStateHandle).onDraftTitleChange("unsaved")
 
         // When
         val recreated = createSut(savedStateHandle = savedStateHandle)
 
         // Then
-        assertThat(recreated.state.value.draftTitle).isEqualTo("unsaved")
+        assertThat(recreated.draftTitle).isEqualTo("unsaved")
     }
 
     @Test
-    fun `given blank draft, when AddNoteClicked, then shows blank error and stores nothing`() {
+    fun `given blank draft, when addNote, then shows blank error and stores nothing`() = runTest {
         // Given
         val notesRepository = FakeNotesRepository()
         val sut = createSut(notesRepository = notesRepository)
-        sut.onIntent(NotesIntent.DraftTitleChanged("   "))
+        subscribe(sut)
+        sut.onDraftTitleChange("   ")
 
         // When
-        sut.onIntent(NotesIntent.AddNoteClicked)
+        sut.addNote()
 
         // Then
-        assertThat(sut.state.value.draftError).isEqualTo(UiText(R.string.notes_error_title_blank))
+        assertThat(sut.uiState.value.draftError).isEqualTo(UiText(R.string.notes_error_title_blank))
         assertThat(notesRepository.storedNotes).isEmpty()
     }
 
     @Test
-    fun `given draft error, when DraftTitleChanged, then clears the error`() {
+    fun `given draft error, when onDraftTitleChange, then clears the error`() = runTest {
         // Given
         val sut = createSut()
-        sut.onIntent(NotesIntent.AddNoteClicked)
+        subscribe(sut)
+        sut.addNote()
 
         // When
-        sut.onIntent(NotesIntent.DraftTitleChanged("B"))
+        sut.onDraftTitleChange("B")
 
         // Then
-        assertThat(sut.state.value.draftError).isNull()
+        assertThat(sut.uiState.value.draftError).isNull()
     }
 
     @Test
-    fun `given valid draft, when AddNoteClicked, then saves note, clears draft and confirms`() = runTest {
+    fun `given valid draft, when addNote, then saves note, clears draft and sets confirmation message`() = runTest {
         // Given
         val sut = createSut()
-        sut.onIntent(NotesIntent.DraftTitleChanged("Buy milk"))
+        subscribe(sut)
+        sut.onDraftTitleChange("Buy milk")
 
-        sut.effects.test {
-            // When
-            sut.onIntent(NotesIntent.AddNoteClicked)
+        // When
+        sut.addNote()
 
-            // Then
-            assertThat(awaitItem()).isEqualTo(NotesEffect.ShowMessage(UiText(R.string.notes_message_added)))
-            assertThat(sut.state.value).isEqualTo(
-                NotesUiState(
-                    draftTitle = "",
-                    draftError = null,
-                    notes = NotesListState.Content(persistentListOf(NoteUiModel(id = 1, title = "Buy milk", createdAt = "at 3000"))),
-                ),
-            )
-        }
+        // Then
+        assertThat(sut.draftTitle).isEmpty()
+        assertThat(sut.uiState.value).isEqualTo(
+            NotesUiState(
+                notes = NotesListState.Success(persistentListOf(NoteUiModel(id = 1, title = "Buy milk", createdAt = "at 3000"))),
+                draftError = null,
+                userMessage = UiText(R.string.notes_message_added),
+            ),
+        )
     }
 
     @Test
-    fun `given a note, when DeleteNoteClicked, then removes it and confirms`() = runTest {
+    fun `given a note, when deleteNote, then removes it and sets confirmation message`() = runTest {
         // Given
         val sut = createSut(notesRepository = FakeNotesRepository(initialNotes = listOf(aNote(id = 1))))
+        subscribe(sut)
 
-        sut.effects.test {
-            // When
-            sut.onIntent(NotesIntent.DeleteNoteClicked(id = 1))
+        // When
+        sut.deleteNote(id = 1)
 
-            // Then
-            assertThat(awaitItem()).isEqualTo(NotesEffect.ShowMessage(UiText(R.string.notes_message_deleted)))
-            assertThat(sut.state.value.notes).isEqualTo(NotesListState.Empty)
-        }
+        // Then
+        assertThat(sut.uiState.value).isEqualTo(
+            NotesUiState(notes = NotesListState.Empty, userMessage = UiText(R.string.notes_message_deleted)),
+        )
     }
 
     @Test
-    fun `when BackClicked, then emits NavigateBack`() = runTest {
-        val sut = createSut()
+    fun `given a user message, when userMessageShown, then clears it`() = runTest {
+        // Given
+        val sut = createSut(notesRepository = FakeNotesRepository(initialNotes = listOf(aNote(id = 1))))
+        subscribe(sut)
+        sut.deleteNote(id = 1)
 
-        sut.effects.test {
-            sut.onIntent(NotesIntent.BackClicked)
+        // When
+        sut.userMessageShown()
 
-            assertThat(awaitItem()).isEqualTo(NotesEffect.NavigateBack)
-        }
+        // Then
+        assertThat(sut.uiState.value.userMessage).isNull()
     }
 }

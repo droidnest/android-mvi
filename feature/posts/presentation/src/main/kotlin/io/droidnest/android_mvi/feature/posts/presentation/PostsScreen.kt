@@ -22,18 +22,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.droidnest.android_mvi.core.presentation.mvi.CollectEffects
 import io.droidnest.android_mvi.core.presentation.text.asString
 import io.droidnest.android_mvi.core.presentation.theme.AndroidmviTheme
 import io.droidnest.android_mvi.feature.posts.presentation.R
@@ -47,21 +46,23 @@ fun PostsScreen(
     modifier: Modifier = Modifier,
     viewModel: PostsViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val resources = LocalResources.current
 
-    CollectEffects(viewModel.effects) { effect ->
-        when (effect) {
-            PostsEffect.NavigateToNotes -> onNavigateToNotes()
-            is PostsEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message.asString(resources))
+    uiState.userMessage?.let { userMessage ->
+        val text = userMessage.asString()
+        LaunchedEffect(userMessage) {
+            snackbarHostState.showSnackbar(text)
+            viewModel.userMessageShown()
         }
     }
 
     PostsContent(
-        state = state,
+        feed = uiState.feed,
         snackbarHostState = snackbarHostState,
-        onIntent = viewModel::onIntent,
+        onRetryClick = viewModel::retry,
+        onRefresh = viewModel::refresh,
+        onNotesClick = onNavigateToNotes,
         modifier = modifier,
     )
 }
@@ -69,9 +70,11 @@ fun PostsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PostsContent(
-    state: PostsUiState,
+    feed: PostsFeedState,
     snackbarHostState: SnackbarHostState,
-    onIntent: (PostsIntent) -> Unit,
+    onRetryClick: () -> Unit,
+    onRefresh: () -> Unit,
+    onNotesClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -80,7 +83,7 @@ fun PostsContent(
             TopAppBar(
                 title = { Text(stringResource(R.string.posts_title)) },
                 actions = {
-                    TextButton(onClick = { onIntent(PostsIntent.OpenNotesClicked) }) {
+                    TextButton(onClick = onNotesClick) {
                         Text(stringResource(R.string.posts_open_notes))
                     }
                 },
@@ -91,33 +94,33 @@ fun PostsContent(
         val contentModifier = Modifier
             .fillMaxSize()
             .padding(innerPadding)
-        when (state) {
-            PostsUiState.Loading -> LoadingState(contentModifier)
-            PostsUiState.Empty -> MessageState(stringResource(R.string.posts_empty), contentModifier)
-            is PostsUiState.Error -> ErrorState(
-                message = state.message.asString(),
-                onRetryClick = { onIntent(PostsIntent.RetryClicked) },
+        when (feed) {
+            PostsFeedState.Loading -> LoadingState(contentModifier)
+            PostsFeedState.Empty -> MessageState(stringResource(R.string.posts_empty), contentModifier)
+            is PostsFeedState.Error -> ErrorState(
+                message = feed.message.asString(),
+                onRetryClick = onRetryClick,
                 modifier = contentModifier,
             )
-            is PostsUiState.Content -> PullToRefreshBox(
-                isRefreshing = state.isRefreshing,
-                onRefresh = { onIntent(PostsIntent.RefreshPulled) },
+            is PostsFeedState.Success -> PullToRefreshBox(
+                isRefreshing = feed.isRefreshing,
+                onRefresh = onRefresh,
                 modifier = contentModifier,
             ) {
-                PostList(state)
+                PostList(feed)
             }
         }
     }
 }
 
 @Composable
-private fun PostList(state: PostsUiState.Content, modifier: Modifier = Modifier) {
+private fun PostList(feed: PostsFeedState.Success, modifier: Modifier = Modifier) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(items = state.posts, key = { it.id }, contentType = { "post" }) { post ->
+        items(items = feed.posts, key = { it.id }, contentType = { "post" }) { post ->
             PostItem(post)
         }
     }
@@ -166,15 +169,17 @@ private fun ErrorState(message: String, onRetryClick: () -> Unit, modifier: Modi
 private fun PostsContentPreview() {
     AndroidmviTheme {
         PostsContent(
-            state = PostsUiState.Content(
+            feed = PostsFeedState.Success(
                 posts = persistentListOf(
-                    PostUiModel(id = 1, title = "Hello MVI", bodyPreview = "Intent → State → Effect"),
+                    PostUiModel(id = 1, title = "Hello UDF", bodyPreview = "Events up, state down"),
                     PostUiModel(id = 2, title = "Clean Architecture", bodyPreview = "Domain has no Android imports"),
                 ),
                 isRefreshing = false,
             ),
             snackbarHostState = remember { SnackbarHostState() },
-            onIntent = {},
+            onRetryClick = {},
+            onRefresh = {},
+            onNotesClick = {},
         )
     }
 }

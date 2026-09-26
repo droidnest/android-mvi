@@ -1,22 +1,28 @@
 package io.droidnest.android_mvi.feature.notes.presentation
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.droidnest.android_mvi.core.domain.DomainResult
 import io.droidnest.android_mvi.core.presentation.format.DateTimeTextFormatter
-import io.droidnest.android_mvi.core.presentation.mvi.MviViewModel
 import io.droidnest.android_mvi.core.presentation.text.UiText
 import io.droidnest.android_mvi.feature.notes.domain.model.Note
 import io.droidnest.android_mvi.feature.notes.domain.model.NoteId
 import io.droidnest.android_mvi.feature.notes.domain.repository.NotesRepository
 import io.droidnest.android_mvi.feature.notes.domain.usecase.AddNoteUseCase
-import io.droidnest.android_mvi.feature.notes.presentation.R
 import io.droidnest.android_mvi.feature.notes.presentation.mapper.toUiModel
 import io.droidnest.android_mvi.feature.notes.presentation.mapper.toUiText
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -30,59 +36,65 @@ class NotesViewModel @Inject constructor(
     private val notesRepository: NotesRepository,
     private val addNoteUseCase: AddNoteUseCase,
     private val dateTimeTextFormatter: DateTimeTextFormatter,
-) : MviViewModel<NotesUiState, NotesIntent, NotesEffect>(
-    NotesUiState(draftTitle = savedStateHandle[KEY_DRAFT_TITLE] ?: ""),
-) {
+) : ViewModel() {
 
-    init {
-        notesRepository.observeNotes()
-            .onEach(::onNotesChanged)
-            .launchIn(viewModelScope)
-    }
+    /** Updated synchronously as Compose state so the TextField never lags behind typing. */
+    var draftTitle by mutableStateOf(savedStateHandle[KEY_DRAFT_TITLE] ?: "")
+        private set
 
-    override fun onIntent(intent: NotesIntent) {
-        when (intent) {
-            is NotesIntent.DraftTitleChanged -> updateDraft(intent.title)
-            NotesIntent.AddNoteClicked -> addNote()
-            is NotesIntent.DeleteNoteClicked -> deleteNote(NoteId(intent.id))
-            NotesIntent.BackClicked -> sendEffect(NotesEffect.NavigateBack)
-        }
-    }
+    private val draftError = MutableStateFlow<UiText?>(null)
+    private val userMessage = MutableStateFlow<UiText?>(null)
 
-    private fun onNotesChanged(notes: List<Note>) {
-        val listState = if (notes.isEmpty()) {
-            NotesListState.Empty
-        } else {
-            NotesListState.Content(notes.map { it.toUiModel(dateTimeTextFormatter) }.toImmutableList())
-        }
-        setState { copy(notes = listState) }
-    }
+    val uiState: StateFlow<NotesUiState> = combine(
+        notesRepository.observeNotes().map(::toListState),
+        draftError,
+        userMessage,
+    ) { notes, draftError, userMessage ->
+        NotesUiState(notes = notes, draftError = draftError, userMessage = userMessage)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = NotesUiState(),
+    )
 
-    private fun updateDraft(title: String) {
+    fun onDraftTitleChange(title: String) {
+        draftTitle = title
         savedStateHandle[KEY_DRAFT_TITLE] = title
-        setState { copy(draftTitle = title, draftError = null) }
+        draftError.value = null
     }
 
-    private fun addNote() {
+    fun addNote() {
         viewModelScope.launch {
-            when (val result = addNoteUseCase(currentState.draftTitle)) {
+            when (val result = addNoteUseCase(draftTitle)) {
                 is DomainResult.Success -> {
-                    updateDraft("")
-                    sendEffect(NotesEffect.ShowMessage(UiText(R.string.notes_message_added)))
+                    onDraftTitleChange("")
+                    userMessage.value = UiText(R.string.notes_message_added)
                 }
-                is DomainResult.Failure -> setState { copy(draftError = result.error.toUiText()) }
+                is DomainResult.Failure -> draftError.value = result.error.toUiText()
             }
         }
     }
 
-    private fun deleteNote(id: NoteId) {
+    fun deleteNote(id: Long) {
         viewModelScope.launch {
-            notesRepository.deleteNote(id)
-            sendEffect(NotesEffect.ShowMessage(UiText(R.string.notes_message_deleted)))
+            notesRepository.deleteNote(NoteId(id))
+            userMessage.value = UiText(R.string.notes_message_deleted)
         }
     }
 
+    fun userMessageShown() {
+        userMessage.value = null
+    }
+
+    private fun toListState(notes: List<Note>): NotesListState =
+        if (notes.isEmpty()) {
+            NotesListState.Empty
+        } else {
+            NotesListState.Success(notes.map { it.toUiModel(dateTimeTextFormatter) }.toImmutableList())
+        }
+
     private companion object {
         const val KEY_DRAFT_TITLE = "draft_title"
+        const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

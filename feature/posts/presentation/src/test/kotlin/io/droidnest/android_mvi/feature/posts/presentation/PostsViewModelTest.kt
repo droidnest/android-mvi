@@ -9,7 +9,6 @@ import io.droidnest.android_mvi.core.testing.MainDispatcherRule
 import io.droidnest.android_mvi.feature.posts.domain.aPost
 import io.droidnest.android_mvi.feature.posts.domain.repository.FakePostsRepository
 import io.droidnest.android_mvi.feature.posts.domain.usecase.GetPostsUseCase
-import io.droidnest.android_mvi.feature.posts.presentation.R
 import io.droidnest.android_mvi.feature.posts.presentation.model.PostUiModel
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
@@ -31,7 +30,7 @@ class PostsViewModelTest {
     )
 
     @Test
-    fun `given request in flight, when created, then state is Loading`() {
+    fun `given request in flight, when created, then feed is Loading`() {
         // Given
         postsRepository.gate = CompletableDeferred()
 
@@ -39,7 +38,7 @@ class PostsViewModelTest {
         val sut = createSut()
 
         // Then
-        assertThat(sut.state.value).isEqualTo(PostsUiState.Loading)
+        assertThat(sut.uiState.value).isEqualTo(PostsUiState(feed = PostsFeedState.Loading))
     }
 
     @Test
@@ -51,18 +50,18 @@ class PostsViewModelTest {
         val sut = createSut()
 
         // Then
-        val expected = PostsUiState.Content(
+        val expected = PostsFeedState.Success(
             posts = persistentListOf(
                 PostUiModel(id = 2, title = "Second", bodyPreview = "body 2"),
                 PostUiModel(id = 1, title = "First", bodyPreview = "body 1"),
             ),
             isRefreshing = false,
         )
-        assertThat(sut.state.value).isEqualTo(expected)
+        assertThat(sut.uiState.value).isEqualTo(PostsUiState(feed = expected))
     }
 
     @Test
-    fun `given no posts, when created, then state is Empty`() {
+    fun `given no posts, when created, then feed is Empty`() {
         // Given
         postsRepository.result = DomainResult.Success(emptyList())
 
@@ -70,11 +69,11 @@ class PostsViewModelTest {
         val sut = createSut()
 
         // Then
-        assertThat(sut.state.value).isEqualTo(PostsUiState.Empty)
+        assertThat(sut.uiState.value.feed).isEqualTo(PostsFeedState.Empty)
     }
 
     @Test
-    fun `given network failure, when created, then state is Error with network message`() {
+    fun `given network failure, when created, then feed is Error with network message`() {
         // Given
         postsRepository.result = DomainResult.Failure(DataError.Network)
 
@@ -82,73 +81,79 @@ class PostsViewModelTest {
         val sut = createSut()
 
         // Then
-        assertThat(sut.state.value).isEqualTo(PostsUiState.Error(UiText(CoreR.string.common_error_network)))
+        assertThat(sut.uiState.value.feed).isEqualTo(PostsFeedState.Error(UiText(CoreR.string.common_error_network)))
     }
 
     @Test
-    fun `given error state, when RetryClicked, then goes Loading then Content`() = runTest {
+    fun `given error feed, when retry, then goes Loading then Success`() = runTest {
         // Given
         postsRepository.result = DomainResult.Failure(DataError.Network)
         val sut = createSut()
         postsRepository.result = DomainResult.Success(listOf(aPost(id = 1)))
         val gate = CompletableDeferred<Unit>().also { postsRepository.gate = it }
 
-        sut.state.test {
-            assertThat(awaitItem()).isInstanceOf(PostsUiState.Error::class.java)
+        sut.uiState.test {
+            assertThat(awaitItem().feed).isInstanceOf(PostsFeedState.Error::class.java)
 
             // When
-            sut.onIntent(PostsIntent.RetryClicked)
+            sut.retry()
 
             // Then
-            assertThat(awaitItem()).isEqualTo(PostsUiState.Loading)
+            assertThat(awaitItem().feed).isEqualTo(PostsFeedState.Loading)
             gate.complete(Unit)
-            assertThat(awaitItem()).isInstanceOf(PostsUiState.Content::class.java)
+            assertThat(awaitItem().feed).isInstanceOf(PostsFeedState.Success::class.java)
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `given content, when RefreshPulled, then shows refreshing indicator while loading`() {
+    fun `given posts shown, when refresh, then shows refreshing indicator while loading`() {
         // Given
         postsRepository.result = DomainResult.Success(listOf(aPost(id = 1)))
         val sut = createSut()
         postsRepository.gate = CompletableDeferred()
 
         // When
-        sut.onIntent(PostsIntent.RefreshPulled)
+        sut.refresh()
 
         // Then
-        val state = sut.state.value as PostsUiState.Content
-        assertThat(state.isRefreshing).isTrue()
+        val feed = sut.uiState.value.feed as PostsFeedState.Success
+        assertThat(feed.isRefreshing).isTrue()
         assertThat(postsRepository.fetchCount).isEqualTo(2)
     }
 
     @Test
-    fun `given content, when refresh fails, then keeps posts and emits error message`() = runTest {
+    fun `given posts shown, when refresh fails, then keeps posts and sets a user message`() {
         // Given
         postsRepository.result = DomainResult.Success(listOf(aPost(id = 1)))
         val sut = createSut()
-        val contentBeforeRefresh = sut.state.value
+        val feedBeforeRefresh = sut.uiState.value.feed
         postsRepository.result = DomainResult.Failure(DataError.Server(500))
 
-        sut.effects.test {
-            // When
-            sut.onIntent(PostsIntent.RefreshPulled)
+        // When
+        sut.refresh()
 
-            // Then
-            assertThat(awaitItem()).isEqualTo(PostsEffect.ShowMessage(UiText(CoreR.string.common_error_server, listOf(500))))
-            assertThat(sut.state.value).isEqualTo(contentBeforeRefresh)
-        }
+        // Then
+        assertThat(sut.uiState.value).isEqualTo(
+            PostsUiState(
+                feed = feedBeforeRefresh,
+                userMessage = UiText(CoreR.string.common_error_server, listOf(500)),
+            ),
+        )
     }
 
     @Test
-    fun `when OpenNotesClicked, then emits NavigateToNotes`() = runTest {
+    fun `given a user message, when userMessageShown, then clears it`() {
+        // Given
+        postsRepository.result = DomainResult.Success(listOf(aPost(id = 1)))
         val sut = createSut()
+        postsRepository.result = DomainResult.Failure(DataError.Network)
+        sut.refresh()
 
-        sut.effects.test {
-            sut.onIntent(PostsIntent.OpenNotesClicked)
+        // When
+        sut.userMessageShown()
 
-            assertThat(awaitItem()).isEqualTo(PostsEffect.NavigateToNotes)
-        }
+        // Then
+        assertThat(sut.uiState.value.userMessage).isNull()
     }
 }
