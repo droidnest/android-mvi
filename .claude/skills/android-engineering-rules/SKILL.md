@@ -132,10 +132,11 @@ suspend inline fun <T> safeCall(block: () -> T): Result<T> = try {
 
 ## 7. State management (UDF)
 
-- **MUST** have one immutable `UiState` per screen and one entry point `fun onAction(action: XAction)`.
+- **MUST** have one immutable `UiState` per screen and one entry point `fun onIntent(intent: <Screen>UiIntent)`.
+- **MUST** update state inline in the ViewModel (`_uiState.update { }`); no reducer class, no effect channel. One-off messages live in `UiState` (`userMessage`) and are cleared by a `UserMessageShown` intent.
+- **SHOULD** let the UI navigate directly through callbacks; navigation is not an intent unless business logic decides it.
 - **MUST** keep business logic out of composables and fragments.
 - **MUST** persist critical input in `SavedStateHandle` / `rememberSaveable` to survive process death.
-- **SHOULD** use an MVI reducer for complex flows (multi-step forms, transfers, onboarding).
 
 ## 8. Jetpack Compose
 
@@ -270,7 +271,7 @@ Names are the architecture's table of contents: a reader must know a type's **la
 ### 15.1 Files & packages
 
 - **MUST** name a file after its single top-level public type (`PostsViewModel.kt`). One public class/interface per file.
-- **MUST** name a file holding several related top-level declarations after its role: `PostsContract.kt` (MVI `UiState` + `Intent` + `Effect`), `PostDtoMapper.kt` (mapping extensions for `PostDto`), `NotesScreen.kt` (screen + its private components + previews).
+- **MUST** name a file holding several related top-level declarations after its role: `ProductsContract.kt` (`UiState` + `UiIntent`), `PostDtoMapper.kt` (mapping extensions for `PostDto`), `NotesScreen.kt` (screen + its private components + previews).
 - **MUST** package by **feature first, then layer**: `<root>.feature.<feature>.{domain,data,presentation,di}`; shared code under `<root>.core.<concern>`. Packages are lowercase, singular-or-plural matching the feature noun, no underscores added by you.
 - Sub-packages inside a layer by role: `domain/{model,repository,usecase,error}`, `data/{remote,local,repository,mapper}`, `presentation/{model,component}`.
 
@@ -290,10 +291,9 @@ Names are the architecture's table of contents: a reader must know a type's **la
 | Data | Repository impl | `<Noun>RepositoryImpl` (or a strategy prefix: `OfflineFirst<Noun>Repository`) | `PostsRepositoryImpl` | `PostsRepositoryImplementation`, `PostsRepo2` |
 | Data | Mapper | extension functions `toDomain()`, `toEntity()`, `toDto()` in `<Source>Mapper.kt` | `fun PostDto.toDomain(): Post` | `PostMapper` classes with one method, `convert()` |
 | Presentation | ViewModel | `<Screen>ViewModel` | `PostsViewModel` | `PostsVM`, `PostsPresenter` |
-| Presentation | MVI state | `<Screen>UiState` | `PostsUiState` | `PostsState`, `PostsViewState` mixed in one codebase |
-| Presentation | MVI intent | `<Screen>Intent` sealed; members name **what the user did** (`RetryClicked`, `TitleChanged`, `DeleteNoteClicked`) | `PostsIntent.RetryClicked` | `PostsIntent.LoadData`, `DoRetry` |
-| Presentation | MVI effect | `<Screen>Effect` sealed; members are **imperative** (`NavigateToNotes`, `ShowMessage`) | `NotesEffect.ShowMessage` | `NotesEvent` for both inputs and outputs |
-| Presentation | Reducer (when extracted) | `<Screen>Reducer` | `NotesReducer` | reducers hidden in ViewModel lambdas when they have branches |
+| Presentation | UI state | `<Screen>UiState` | `ProductsUiState` | `ProductsState`, `ProductsViewState` mixed in one codebase |
+| Presentation | UI intent | `<Screen>UiIntent` sealed; members name **what the user did** (`RetryClicked`, `RefreshPulled`, `RemoveClicked`) | `ProductsUiIntent.RetryClicked` | `ProductsIntent`, `ProductsUiIntent.LoadData`, `DoRetry` |
+| Presentation | Contract file | `<Screen>Contract.kt` holding `<Screen>UiState` + `<Screen>UiIntent` | `ProductsContract.kt` | `Effect` channels, `Reducer` classes (not used in this project) |
 | Presentation | UI model | `<Noun>UiModel` | `PostUiModel` | passing domain models with formatting needs straight to UI |
 | Presentation | Composables | stateful `<Screen>Screen(viewModel)`, stateless `<Screen>Content(state, onIntent, modifier)`, leaf `<Noun>Item` / `<Noun>Card`, preview `<Composable>Preview` (private) | `PostsScreen`, `PostsContent`, `PostItem` | `PostsView`, `PostsUI`, public previews |
 | Presentation | Navigation route | `<Screen>Route` (`@Serializable` object/data class) | `PostsRoute` | string routes `"posts/{id}"` scattered in code |
@@ -315,7 +315,7 @@ Names are the architecture's table of contents: a reader must know a type's **la
 | Command | verb + noun | `addNote()`, `deleteNote(id)` |
 | Boolean | `is` / `has` / `can` / `should` prefix | `isRefreshing`, `canRetry` |
 | Backing property | `_state` private mutable, `state` public read-only | `private val _state = MutableStateFlow(...)` |
-| MVI entry point | exactly one: `fun onIntent(intent: <Screen>Intent)` | — |
+| Intent entry point | exactly one: `fun onIntent(intent: <Screen>UiIntent)` | — |
 | Event lambdas in composables | `on<Event>` | `onIntent`, `onRetryClick` |
 | Constants | `UPPER_SNAKE_CASE` in `companion object` or top-level `private const val` | `private const val MAX_TITLE_LENGTH = 80` |
 
