@@ -10,6 +10,7 @@ android {
 dependencies {
     api(project(":core:domain"))
     api(libs.coil.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
 
     runtimeOnly(libs.coil.network.okhttp)
 }

@@ -31,6 +31,9 @@ include(":core:data")
 include(":core:presentation")
 include(":core:testing")
 
-include(":feature:products")
-include(":feature:history")
+include(":feature:products:api")
+include(":feature:products:impl")
+
+include(":feature:history:api")
+include(":feature:history:impl")
  

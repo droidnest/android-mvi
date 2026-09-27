@@ -27,9 +27,13 @@ gradlePlugin {
             id = "androidmvi.android.hilt"
             implementationClass = "AndroidHiltConventionPlugin"
         }
-        register("androidFeature") {
-            id = "androidmvi.android.feature"
-            implementationClass = "AndroidFeatureConventionPlugin"
+        register("androidFeatureApi") {
+            id = "androidmvi.android.feature.api"
+            implementationClass = "AndroidFeatureApiConventionPlugin"
+        }
+        register("androidFeatureImpl") {
+            id = "androidmvi.android.feature.impl"
+            implementationClass = "AndroidFeatureImplConventionPlugin"
         }
     }
 }

@@ -41,8 +41,10 @@ android {
 dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:presentation"))
-    implementation(project(":feature:products"))
-    implementation(project(":feature:history"))
+    implementation(project(":feature:products:api"))
+    implementation(project(":feature:products:impl"))
+    implementation(project(":feature:history:api"))
+    implementation(project(":feature:history:impl"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
