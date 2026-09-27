@@ -9,6 +9,7 @@ import io.droidnest.android_mvi.core.presentation.format.MoneyTextFormatter
 import io.droidnest.android_mvi.core.presentation.text.UiText
 import io.droidnest.android_mvi.core.testing.MainDispatcherRule
 import io.droidnest.android_mvi.feature.products.domain.aProduct
+import io.droidnest.android_mvi.feature.products.domain.model.Product
 import io.droidnest.android_mvi.feature.products.domain.repository.FakeProductsRepository
 import io.droidnest.android_mvi.feature.products.presentation.model.ProductUiModel
 import kotlinx.collections.immutable.persistentListOf
@@ -163,20 +164,23 @@ class ProductsViewModelTest {
     }
 
     @Test
-    fun `given a refresh in flight, when RefreshPulled again, then ends with one not-refreshing Success`() {
+    fun `given a refresh in flight, when RefreshPulled again, then the latest response wins`() {
         // Given
         productsRepository.productsResult = DomainResult.Success(listOf(aProduct(id = 1)))
         val sut = createSut()
-        val gate = CompletableDeferred<Unit>().also { productsRepository.gate = it }
+        val firstRefresh = CompletableDeferred<DomainResult<List<Product>, DataError>>()
+        val secondRefresh = CompletableDeferred<DomainResult<List<Product>, DataError>>()
+        productsRepository.queuedProductsResults.addAll(listOf(firstRefresh, secondRefresh))
+        sut.onIntent(ProductsUiIntent.RefreshPulled)
         sut.onIntent(ProductsUiIntent.RefreshPulled)
 
-        // When
-        sut.onIntent(ProductsUiIntent.RefreshPulled)
-        gate.complete(Unit)
+        // When: the older response arrives last
+        secondRefresh.complete(DomainResult.Success(listOf(aProduct(id = 2))))
+        firstRefresh.complete(DomainResult.Success(listOf(aProduct(id = 3))))
 
         // Then
         val content = sut.uiState.value.content as ProductsContentState.Success
+        assertThat(content.products.map { it.id }).containsExactly(2)
         assertThat(content.isRefreshing).isFalse()
-        assertThat(productsRepository.fetchProductsCount).isEqualTo(3)
     }
 }

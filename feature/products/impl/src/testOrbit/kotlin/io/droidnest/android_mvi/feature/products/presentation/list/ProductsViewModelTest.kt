@@ -8,6 +8,7 @@ import io.droidnest.android_mvi.core.presentation.format.MoneyTextFormatter
 import io.droidnest.android_mvi.core.presentation.text.UiText
 import io.droidnest.android_mvi.core.testing.MainDispatcherRule
 import io.droidnest.android_mvi.feature.products.domain.aProduct
+import io.droidnest.android_mvi.feature.products.domain.model.Product
 import io.droidnest.android_mvi.feature.products.domain.repository.FakeProductsRepository
 import io.droidnest.android_mvi.feature.products.presentation.model.ProductUiModel
 import kotlinx.collections.immutable.persistentListOf
@@ -190,6 +191,36 @@ class ProductsViewModelTest {
             gate.complete(Unit)
             expectInternalState(shown)
             expectSideEffect(ProductsSideEffect.ShowMessage(serverError503))
+            expectNoItems()
+        }
+    }
+
+    @Test
+    fun `given a refresh in flight, when RefreshPulled again, then the latest response wins`() = runTest {
+        // Given
+        productsRepository.productsResult = DomainResult.Success(listOf(aProduct(id = 1)))
+
+        createSut().testWithInternalState(this) {
+            runOnCreate()
+            awaitInternalState()
+            val firstRefresh = CompletableDeferred<DomainResult<List<Product>, DataError>>()
+            val secondRefresh = CompletableDeferred<DomainResult<List<Product>, DataError>>()
+            productsRepository.queuedProductsResults.addAll(listOf(firstRefresh, secondRefresh))
+            containerHost.onIntent(ProductsUiIntent.RefreshPulled)
+            expectInternalState { copy(content = (content as ProductsContentState.Success).copy(isRefreshing = true)) }
+            runCurrent()
+            containerHost.onIntent(ProductsUiIntent.RefreshPulled)
+            runCurrent()
+
+            // When: the older response arrives last
+            secondRefresh.complete(DomainResult.Success(listOf(aProduct(id = 2))))
+
+            // Then
+            val latest = awaitInternalState().content as ProductsContentState.Success
+            assertThat(latest.products.map { it.id }).containsExactly(2)
+            assertThat(latest.isRefreshing).isFalse()
+            firstRefresh.complete(DomainResult.Success(listOf(aProduct(id = 3))))
+            runCurrent()
             expectNoItems()
         }
     }

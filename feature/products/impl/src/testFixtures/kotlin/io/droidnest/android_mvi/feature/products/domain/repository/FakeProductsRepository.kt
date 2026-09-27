@@ -14,6 +14,12 @@ class FakeProductsRepository : ProductsRepository {
     /** When set, fetches suspend until it is completed — lets tests observe in-flight states. */
     var gate: CompletableDeferred<Unit>? = null
 
+    /**
+     * Answers for the next [fetchProducts] calls, in call order: each call waits for its own deferred,
+     * so a test can complete an older request after a newer one. Empty means [gate] and [productsResult].
+     */
+    val queuedProductsResults = ArrayDeque<CompletableDeferred<DomainResult<List<Product>, DataError>>>()
+
     var fetchProductsCount = 0
         private set
 
@@ -21,6 +27,7 @@ class FakeProductsRepository : ProductsRepository {
 
     override suspend fun fetchProducts(): DomainResult<List<Product>, DataError> {
         fetchProductsCount++
+        queuedProductsResults.removeFirstOrNull()?.let { return it.await() }
         gate?.await()
         return productsResult
     }

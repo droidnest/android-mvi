@@ -10,18 +10,22 @@ import io.droidnest.android_mvi.core.domain.Money
 import io.droidnest.android_mvi.core.presentation.format.MoneyTextFormatter
 import io.droidnest.android_mvi.core.presentation.text.UiText
 import io.droidnest.android_mvi.feature.products.domain.aProduct
+import io.droidnest.android_mvi.feature.products.domain.model.Product
 import io.droidnest.android_mvi.feature.products.domain.repository.FakeProductsRepository
 import io.droidnest.android_mvi.feature.products.presentation.awaitItemMatching
 import io.droidnest.android_mvi.feature.products.presentation.model.ProductUiModel
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import io.droidnest.android_mvi.core.presentation.R as CoreR
 
 /** Tests the presenter directly, without a ViewModel: Molecule turns it into a Flow of states. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class ProductsPresenterTest {
 
     private val productsRepository = FakeProductsRepository()
@@ -177,6 +181,35 @@ class ProductsPresenterTest {
             // Then
             val state = awaitItemMatching { it.userMessage == null }
             assertThat(state.content).isInstanceOf(ProductsContentState.Success::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `given a refresh in flight, when RefreshPulled again, then the latest response wins`() = runTest {
+        // Given
+        productsRepository.productsResult = DomainResult.Success(listOf(aProduct(id = 1)))
+
+        presenterStates().test {
+            awaitItemMatching { it.content is ProductsContentState.Success }
+            val firstRefresh = CompletableDeferred<DomainResult<List<Product>, DataError>>()
+            val secondRefresh = CompletableDeferred<DomainResult<List<Product>, DataError>>()
+            productsRepository.queuedProductsResults.addAll(listOf(firstRefresh, secondRefresh))
+            intents.send(ProductsUiIntent.RefreshPulled)
+            awaitItemMatching { (it.content as? ProductsContentState.Success)?.isRefreshing == true }
+            runCurrent()
+            intents.send(ProductsUiIntent.RefreshPulled)
+            runCurrent()
+
+            // When: the older response arrives last
+            secondRefresh.complete(DomainResult.Success(listOf(aProduct(id = 2))))
+
+            // Then
+            val latest = awaitItemMatching { (it.content as? ProductsContentState.Success)?.isRefreshing == false }.content as ProductsContentState.Success
+            assertThat(latest.products.map { it.id }).containsExactly(2)
+            firstRefresh.complete(DomainResult.Success(listOf(aProduct(id = 3))))
+            runCurrent()
+            expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
     }
