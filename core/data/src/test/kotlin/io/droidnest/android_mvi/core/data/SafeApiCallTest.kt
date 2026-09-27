@@ -41,6 +41,18 @@ class SafeApiCallTest {
     }
 
     @Test
+    fun `given HttpException 404, when called, then returns not found error`() = runTest {
+        // Given
+        val httpException = HttpException(Response.error<Int>(404, "".toResponseBody()))
+
+        // When
+        val result = safeApiCall<Int> { throw httpException }
+
+        // Then
+        assertThat(result).isEqualTo(DomainResult.Failure(DataError.NotFound))
+    }
+
+    @Test
     fun `given SerializationException, when called, then returns serialization error`() = runTest {
         val result = safeApiCall<Int> { throw SerializationException("bad json") }
 

@@ -9,4 +9,7 @@ android {
 
 dependencies {
     api(project(":core:domain"))
+    api(libs.coil.compose)
+
+    runtimeOnly(libs.coil.network.okhttp)
 }

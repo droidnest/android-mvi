@@ -2,6 +2,7 @@
     <string name="common_retry">Retry</string>
     <string name="common_back">Back</string>
     <string name="common_error_network">No connection. Check your internet and try again.</string>
+    <string name="common_error_not_found">We couldn\'t find what you were looking for.</string>
     <string name="common_error_server">The server returned an error (%1$d). Please try again later.</string>
     <string name="common_error_unexpected">Something went wrong. Please try again.</string>
 </resources>

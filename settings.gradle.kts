@@ -31,11 +31,11 @@ include(":core:data")
 include(":core:presentation")
 include(":core:testing")
 
-include(":feature:posts:domain")
-include(":feature:posts:data")
-include(":feature:posts:presentation")
+include(":feature:products:domain")
+include(":feature:products:data")
+include(":feature:products:presentation")
 
-include(":feature:notes:domain")
-include(":feature:notes:data")
-include(":feature:notes:presentation")
+include(":feature:history:domain")
+include(":feature:history:data")
+include(":feature:history:presentation")
  

@@ -18,6 +18,7 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "BASE_URL", "\"https://dummyjson.com/\"")
     }
 
     buildTypes {
@@ -33,16 +34,17 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
 dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:presentation"))
-    implementation(project(":feature:posts:data"))
-    implementation(project(":feature:posts:presentation"))
-    implementation(project(":feature:notes:data"))
-    implementation(project(":feature:notes:presentation"))
+    implementation(project(":feature:products:data"))
+    implementation(project(":feature:products:presentation"))
+    implementation(project(":feature:history:data"))
+    implementation(project(":feature:history:presentation"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

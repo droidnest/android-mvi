@@ -13,6 +13,11 @@ class DataErrorUiTextMapperTest {
     }
 
     @Test
+    fun `given not found error, when mapped, then uses not found message`() {
+        assertThat(DataError.NotFound.toUiText()).isEqualTo(UiText(R.string.common_error_not_found))
+    }
+
+    @Test
     fun `given server error, when mapped, then uses server message with status code`() {
         assertThat(DataError.Server(500).toUiText()).isEqualTo(UiText(R.string.common_error_server, listOf(500)))
     }

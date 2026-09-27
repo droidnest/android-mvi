@@ -16,9 +16,14 @@ suspend fun <T> safeApiCall(block: suspend () -> T): DomainResult<T, DataError> 
 } catch (e: CancellationException) {
     throw e
 } catch (e: HttpException) {
-    DomainResult.Failure(DataError.Server(e.code()))
+    DomainResult.Failure(e.toDataError())
 } catch (e: IOException) {
     DomainResult.Failure(DataError.Network)
 } catch (e: SerializationException) {
     DomainResult.Failure(DataError.Serialization)
 }
+
+private const val HTTP_NOT_FOUND = 404
+
+private fun HttpException.toDataError(): DataError =
+    if (code() == HTTP_NOT_FOUND) DataError.NotFound else DataError.Server(code())
