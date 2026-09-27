@@ -9,6 +9,7 @@ enum class MviFlavor(val flavorName: String, val isDefault: Boolean = false) {
     REDUCER("reducer"),
     EFFECT("effect"),
     ORBIT("orbit"),
+    MOLECULE("molecule"),
     ;
 
     companion object {

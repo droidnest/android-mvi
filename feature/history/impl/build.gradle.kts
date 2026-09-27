@@ -23,4 +23,5 @@ dependencies {
     "orbitImplementation"(libs.orbit.viewmodel)
     "orbitImplementation"(libs.orbit.compose)
     "testOrbitImplementation"(libs.orbit.test)
+    "moleculeImplementation"(libs.molecule.runtime)
 }

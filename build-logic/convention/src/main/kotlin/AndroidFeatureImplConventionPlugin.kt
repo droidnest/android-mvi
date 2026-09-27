@@ -22,6 +22,9 @@ class AndroidFeatureImplConventionPlugin : Plugin<Project> {
 
         extensions.configure<LibraryExtension> {
             testFixtures.enable = true
+            // The Compose runtime traces through android.os.Trace; Molecule presenter tests run it on
+            // the JVM, where the android.jar stubs would otherwise throw "Method … not mocked".
+            testOptions.unitTests.isReturnDefaultValues = true
         }
 
         dependencies {
