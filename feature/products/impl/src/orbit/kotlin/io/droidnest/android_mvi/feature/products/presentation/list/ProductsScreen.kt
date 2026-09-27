@@ -4,10 +4,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.droidnest.android_mvi.core.presentation.text.asString
+import kotlinx.coroutines.launch
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
@@ -22,10 +24,17 @@ internal fun ProductsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
 
-    // Orbit collects side effects only while the screen is started.
+    val coroutineScope = rememberCoroutineScope()
+
+    // Orbit collects side effects only while the screen is started. The snackbar is shown in its own
+    // coroutine and the one on screen is dismissed first, so a newer message replaces it instead of
+    // waiting behind it, as the state-held messages of the other flavors do.
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
-            is ProductsSideEffect.ShowMessage -> snackbarHostState.showSnackbar(sideEffect.message.asString(resources))
+            is ProductsSideEffect.ShowMessage -> {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                coroutineScope.launch { snackbarHostState.showSnackbar(sideEffect.message.asString(resources)) }
+            }
         }
     }
 

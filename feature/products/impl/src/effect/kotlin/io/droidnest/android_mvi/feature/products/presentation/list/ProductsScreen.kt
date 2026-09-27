@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.collectLatest
 import io.droidnest.android_mvi.core.presentation.text.asString
 
 @Composable
@@ -27,9 +28,11 @@ internal fun ProductsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     // Effects are collected only while started; one sent while stopped waits in the channel buffer.
+    // collectLatest cancels the snackbar on screen when a newer message arrives, so messages replace
+    // each other instead of queueing, as the state-held messages of the other flavors do.
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.effects.collect { effect ->
+            viewModel.effects.collectLatest { effect ->
                 when (effect) {
                     is ProductsUiEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message.asString(resources))
                 }
