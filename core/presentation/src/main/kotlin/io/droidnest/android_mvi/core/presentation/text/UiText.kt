@@ -8,7 +8,7 @@ import androidx.compose.ui.res.stringResource
 
 /** Text resolved from resources at render time, so ViewModels never hold localized strings. */
 @Immutable
-data class UiText(@StringRes val resId: Int, val args: List<Any> = emptyList())
+data class UiText(@param:StringRes val resId: Int, val args: List<Any> = emptyList())
 
 @Composable
 fun UiText.asString(): String = stringResource(resId, *args.toTypedArray())
