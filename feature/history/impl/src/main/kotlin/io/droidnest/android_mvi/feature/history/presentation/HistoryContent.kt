@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,8 +32,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import io.droidnest.android_mvi.core.presentation.theme.AndroidmviTheme
 import io.droidnest.android_mvi.feature.history.R
@@ -42,29 +39,12 @@ import io.droidnest.android_mvi.feature.history.presentation.model.ViewedProduct
 import kotlinx.collections.immutable.persistentListOf
 import io.droidnest.android_mvi.core.presentation.R as CoreR
 
-@Composable
-internal fun HistoryScreen(
-    onNavigateToProductDetail: (productId: Int) -> Unit,
-    onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    viewModel: HistoryViewModel = hiltViewModel(),
-) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-    HistoryContent(
-        uiState = uiState,
-        onIntent = viewModel::onIntent,
-        onProductClick = onNavigateToProductDetail,
-        onBackClick = onNavigateBack,
-        modifier = modifier,
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HistoryContent(
     uiState: HistoryUiState,
-    onIntent: (HistoryUiIntent) -> Unit,
+    onRemoveClick: (productId: Int) -> Unit,
+    onClearAllClick: () -> Unit,
     onProductClick: (productId: Int) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -81,7 +61,7 @@ internal fun HistoryContent(
                 },
                 actions = {
                     if (uiState is HistoryUiState.Success) {
-                        TextButton(onClick = { onIntent(HistoryUiIntent.ClearAllClicked) }) {
+                        TextButton(onClick = onClearAllClick) {
                             Text(stringResource(R.string.history_clear_all))
                         }
                     }
@@ -108,7 +88,7 @@ internal fun HistoryContent(
                     ViewedProductItem(
                         viewedProduct = viewedProduct,
                         onClick = { onProductClick(viewedProduct.productId) },
-                        onRemoveClick = { onIntent(HistoryUiIntent.RemoveClicked(viewedProduct.productId)) },
+                        onRemoveClick = { onRemoveClick(viewedProduct.productId) },
                     )
                 }
             }
@@ -172,7 +152,8 @@ private fun HistoryContentPreview() {
                     ViewedProductUiModel(6, "Calvin Klein CK One", "", "$49.99", "Sep 26, 2026, 3:38 PM"),
                 ),
             ),
-            onIntent = {},
+            onRemoveClick = {},
+            onClearAllClick = {},
             onProductClick = {},
             onBackClick = {},
         )

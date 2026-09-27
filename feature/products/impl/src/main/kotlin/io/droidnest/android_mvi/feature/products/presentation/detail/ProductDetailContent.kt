@@ -22,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -31,8 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import io.droidnest.android_mvi.core.presentation.text.UiText
 import io.droidnest.android_mvi.core.presentation.text.asString
@@ -43,30 +40,11 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import io.droidnest.android_mvi.core.presentation.R as CoreR
 
-@Composable
-internal fun ProductDetailScreen(
-    productId: Int,
-    onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    viewModel: ProductDetailViewModel = hiltViewModel<ProductDetailViewModel, ProductDetailViewModel.Factory>(
-        creationCallback = { factory -> factory.create(productId) },
-    ),
-) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-    ProductDetailContent(
-        uiState = uiState,
-        onIntent = viewModel::onIntent,
-        onBackClick = onNavigateBack,
-        modifier = modifier,
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProductDetailContent(
     uiState: ProductDetailUiState,
-    onIntent: (ProductDetailUiIntent) -> Unit,
+    onRetryClick: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -93,7 +71,7 @@ internal fun ProductDetailContent(
             is ProductDetailUiState.Success -> ProductDetailBody(uiState.product, contentModifier)
             is ProductDetailUiState.Error -> ProductDetailError(
                 error = uiState,
-                onRetryClick = { onIntent(ProductDetailUiIntent.RetryClicked) },
+                onRetryClick = onRetryClick,
                 modifier = contentModifier,
             )
         }
@@ -195,7 +173,7 @@ private fun ProductDetailContentPreview() {
                     imageUrls = persistentListOf(""),
                 ),
             ),
-            onIntent = {},
+            onRetryClick = {},
             onBackClick = {},
         )
     }

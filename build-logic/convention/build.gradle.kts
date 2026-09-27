@@ -35,5 +35,9 @@ gradlePlugin {
             id = "androidmvi.android.feature.impl"
             implementationClass = "AndroidFeatureImplConventionPlugin"
         }
+        register("androidMviFlavors") {
+            id = "androidmvi.android.mvi.flavors"
+            implementationClass = "AndroidMviFlavorsConventionPlugin"
+        }
     }
 }

@@ -25,8 +25,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,8 +36,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import io.droidnest.android_mvi.core.presentation.text.asString
 import io.droidnest.android_mvi.core.presentation.theme.AndroidmviTheme
@@ -48,40 +44,13 @@ import io.droidnest.android_mvi.feature.products.presentation.model.ProductUiMod
 import kotlinx.collections.immutable.persistentListOf
 import io.droidnest.android_mvi.core.presentation.R as CoreR
 
-@Composable
-internal fun ProductsScreen(
-    onNavigateToProductDetail: (productId: Int) -> Unit,
-    onNavigateToHistory: () -> Unit,
-    modifier: Modifier = Modifier,
-    viewModel: ProductsViewModel = hiltViewModel(),
-) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    uiState.userMessage?.let { userMessage ->
-        val text = userMessage.asString()
-        LaunchedEffect(userMessage) {
-            snackbarHostState.showSnackbar(text)
-            viewModel.onIntent(ProductsUiIntent.UserMessageShown)
-        }
-    }
-
-    ProductsContent(
-        content = uiState.content,
-        snackbarHostState = snackbarHostState,
-        onIntent = viewModel::onIntent,
-        onProductClick = onNavigateToProductDetail,
-        onHistoryClick = onNavigateToHistory,
-        modifier = modifier,
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProductsContent(
     content: ProductsContentState,
     snackbarHostState: SnackbarHostState,
-    onIntent: (ProductsUiIntent) -> Unit,
+    onRetryClick: () -> Unit,
+    onRefresh: () -> Unit,
     onProductClick: (productId: Int) -> Unit,
     onHistoryClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -110,18 +79,18 @@ internal fun ProductsContent(
             ProductsContentState.Empty -> MessageState(
                 message = stringResource(R.string.products_empty),
                 actionLabel = stringResource(R.string.products_refresh),
-                onActionClick = { onIntent(ProductsUiIntent.RefreshPulled) },
+                onActionClick = onRefresh,
                 modifier = contentModifier,
             )
             is ProductsContentState.Error -> MessageState(
                 message = content.message.asString(),
                 actionLabel = stringResource(CoreR.string.common_retry),
-                onActionClick = { onIntent(ProductsUiIntent.RetryClicked) },
+                onActionClick = onRetryClick,
                 modifier = contentModifier,
             )
             is ProductsContentState.Success -> PullToRefreshBox(
                 isRefreshing = content.isRefreshing,
-                onRefresh = { onIntent(ProductsUiIntent.RefreshPulled) },
+                onRefresh = onRefresh,
                 modifier = contentModifier,
             ) {
                 ProductList(products = content, onProductClick = onProductClick)
@@ -215,7 +184,8 @@ private fun ProductsContentPreview() {
                 isRefreshing = false,
             ),
             snackbarHostState = remember { SnackbarHostState() },
-            onIntent = {},
+            onRetryClick = {},
+            onRefresh = {},
             onProductClick = {},
             onHistoryClick = {},
         )

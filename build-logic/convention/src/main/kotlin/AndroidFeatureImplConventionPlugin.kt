@@ -18,6 +18,7 @@ class AndroidFeatureImplConventionPlugin : Plugin<Project> {
         pluginManager.apply(libs.pluginId("androidmvi-android-library-compose"))
         pluginManager.apply(libs.pluginId("androidmvi-android-hilt"))
         pluginManager.apply(libs.pluginId("kotlin-serialization"))
+        pluginManager.apply(libs.pluginId("androidmvi-android-mvi-flavors"))
 
         extensions.configure<LibraryExtension> {
             testFixtures.enable = true

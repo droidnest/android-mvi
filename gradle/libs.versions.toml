@@ -83,3 +83,4 @@ androidmvi-android-library-compose = { id = "androidmvi.android.library.compose"
 androidmvi-android-hilt = { id = "androidmvi.android.hilt" }
 androidmvi-android-feature-api = { id = "androidmvi.android.feature.api" }
 androidmvi-android-feature-impl = { id = "androidmvi.android.feature.impl" }
+androidmvi-android-mvi-flavors = { id = "androidmvi.android.mvi.flavors" }
