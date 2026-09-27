@@ -7,6 +7,7 @@ package io.droidnest.android_mvi.buildlogic
 enum class MviFlavor(val flavorName: String, val isDefault: Boolean = false) {
     UDF("udf", isDefault = true),
     REDUCER("reducer"),
+    EFFECT("effect"),
     ;
 
     companion object {
