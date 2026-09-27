@@ -24,7 +24,7 @@ Success means:
 | `udf`      | `onIntent` → private functions → `_uiState.update { }`   | `userMessage` in state         | —                          |
 | `reducer`  | `onIntent` → mutations → pure `reduce(state, mutation)`  | `userMessage` in state         | —                          |
 | `effect`   | `onIntent` → `_uiState.update { }`                        | `Channel` of `UiEffect`        | —                          |
-| `orbit`    | `intent { reduce { } }` in a `ContainerHost`              | Orbit side effects             | orbit-mvi (viewmodel, compose, test) |
+| `orbit`    | `intent { reduce { } }` in an `OrbitContainerHost`        | Orbit side effects             | orbit-mvi (viewmodel, compose, test) |
 | `molecule` | `@Composable` presenter over local Compose state          | `userMessage` in state         | Molecule                   |
 
 `udf` is the current code and the default flavor.
@@ -40,9 +40,12 @@ only in how state and one-off messages are produced.
 - Applied by `:app`, `:feature:products:impl`, `:feature:history:impl`. `:core:*` and
   `:feature:*:api` stay flavorless; a flavored consumer resolves a flavorless library without
   extra configuration.
-- `:app` gives each non-default flavor an `applicationIdSuffix` (`.reducer`, `.effect`, `.orbit`,
-  `.molecule`) and a launcher label through a `resValue` (`MVI · UDF`, `MVI · Reducer`, …), so all
-  five install side by side.
+- The plugin gives each non-default app flavor an `applicationIdSuffix` (`.reducer`, `.effect`,
+  `.orbit`, `.molecule`), and `app/src/<flavor>/res/values/strings.xml` overrides `app_name`
+  (`MVI · UDF`, `MVI · Reducer`, …), so all five install side by side and are told apart on the
+  launcher.
+- The flavor list is an enum in `build-logic`; each flavor is added to it in the step that
+  implements it, so every variant that exists always compiles.
 - Library versions go in `gradle/libs.versions.toml`; the latest stable orbit-mvi and Molecule
   releases are pinned at implementation time. Dependencies are flavor-scoped:
   `orbitImplementation(orbit-viewmodel, orbit-compose)`, `orbitTestImplementation(orbit-test)`,
@@ -140,13 +143,15 @@ internal object ProductsReducer {
 
 ### orbit
 
-- `ProductsViewModel : ViewModel(), ContainerHost<ProductsUiState, ProductsSideEffect>` with
-  `override val container = container<ProductsUiState, ProductsSideEffect>(ProductsUiState()) { loadProducts() }`.
+- `ProductsViewModel : ViewModel(), OrbitContainerHost<ProductsUiState, ProductsUiState, ProductsSideEffect>`
+  with `override val container = orbitContainer<ProductsUiState, ProductsSideEffect>(ProductsUiState()) { loadProducts() }`
+  (Orbit 12 names; `ContainerHost` and `container` are deprecated aliases).
 - Intents are functions built on `intent { reduce { state.copy(…) }; postSideEffect(…) }`;
   `onIntent` is kept as the single public entry so the Screen shape matches the other flavors.
 - `ProductsUiState(content)`; `ProductsSideEffect.ShowMessage(message)`.
 - The Screen uses orbit-compose `collectAsState()` and `collectSideEffect { }`.
-- Detail and History use `ContainerHost<State, Nothing>`.
+- Detail and History use `OrbitContainerHost<State, State, Nothing>`; History collects the database
+  inside `repeatOnSubscription`.
 
 ### molecule
 
@@ -162,9 +167,10 @@ internal fun productsPresenter(
 - State is local Compose state (`remember { mutableStateOf(…) }`); a load request counter keyed
   into `LaunchedEffect` triggers fetches; a `LaunchedEffect(Unit)` collects `intents`.
 - `userMessage` lives in state, cleared by `UserMessageShown`, as in `udf`.
-- The ViewModel owns `MutableSharedFlow<ProductsUiIntent>(extraBufferCapacity = 16)`, launches
+- The ViewModel owns a `Channel<ProductsUiIntent>(Channel.UNLIMITED)` (a `SharedFlow` would drop an
+  intent sent before the presenter collects), launches
   `viewModelScope.launchMolecule(RecompositionMode.Immediate) { productsPresenter(…) }` as
-  `uiState: StateFlow<ProductsUiState>`, and exposes `onIntent` which `tryEmit`s. The ViewModel
+  `uiState: StateFlow<ProductsUiState>`, and exposes `onIntent` which `trySend`s. The ViewModel
   holds no state logic.
 - Detail: `productDetailPresenter(productId, intents, …)`; History: `historyPresenter(intents, …)`
   collecting the repository flow with `collectAsState`.
@@ -186,7 +192,7 @@ internal fun productsPresenter(
   - `reducer`: `*ReducerTest` with plain synchronous assertions and no coroutines, plus a thinner
     ViewModel test for intent → mutation wiring.
   - `effect`: Turbine on `uiState` and on `effects`; asserts the message never appears in state.
-  - `orbit`: `orbit-test` `viewModel.test(this) { expectState { }; expectSideEffect(…) }`.
+  - `orbit`: `orbit-test` `viewModel.testWithInternalState(this) { runOnCreate(); expectInternalState(…); expectSideEffect(…) }`.
   - `molecule`: `moleculeFlow(RecompositionMode.Immediate) { presenter(…) }.test { }` against the
     presenter, without a ViewModel.
 - Existing fakes (`FakeProductsRepository`, `FakeHistoryRepository` from `testFixtures`,
