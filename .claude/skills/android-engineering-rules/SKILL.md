@@ -132,6 +132,10 @@ suspend inline fun <T> safeCall(block: () -> T): Result<T> = try {
 
 ## 7. State management (UDF)
 
+> These rules describe the house style, the `udf` flavor. The `reducer`, `effect`, `orbit` and
+> `molecule` flavors break them on purpose as teaching variants; that code lives only in their own
+> `src/<flavor>` source sets. New feature work follows `udf`.
+
 - **MUST** have one immutable `UiState` per screen and one entry point `fun onIntent(intent: <Screen>UiIntent)`.
 - **MUST** update state inline in the ViewModel (`_uiState.update { }`); no reducer class, no effect channel. One-off messages live in `UiState` (`userMessage`) and are cleared by a `UserMessageShown` intent.
 - **SHOULD** let the UI navigate directly through callbacks; navigation is not an intent unless business logic decides it.
