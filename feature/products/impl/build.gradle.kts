@@ -10,4 +10,8 @@ dependencies {
     implementation(project(":feature:products:api"))
     implementation(project(":feature:history:api"))
     implementation(libs.retrofit)
+
+    "orbitImplementation"(libs.orbit.viewmodel)
+    "orbitImplementation"(libs.orbit.compose)
+    "testOrbitImplementation"(libs.orbit.test)
 }

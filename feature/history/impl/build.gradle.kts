@@ -19,4 +19,8 @@ dependencies {
 
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.bundles.unit.test)
+
+    "orbitImplementation"(libs.orbit.viewmodel)
+    "orbitImplementation"(libs.orbit.compose)
+    "testOrbitImplementation"(libs.orbit.test)
 }
