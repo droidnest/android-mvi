@@ -9,3 +9,8 @@ build/
 .cxx
 local.properties
 .kotlin
+
+# Claude Code
+.claude/
+CLAUDE.md
+CLAUDE.local.md
