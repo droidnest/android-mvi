@@ -1,8 +1,50 @@
 # android-mvi
 
-A products catalogue (list, detail, viewed-product history) built on a modular Clean Architecture,
-implemented five times: one Android product flavor per MVI style. Domain, data and the stateless
-Compose UI are shared; only the presentation logic differs.
+One product catalogue app (list, detail, viewed-product history) implemented in five MVI styles as build flavors, so you can compare UDF, reducer, effect, Orbit and Molecule on the same domain, data and Compose UI.
+
+<p align="center">
+  <img src="docs/screenshots/products.png" width="240" alt="Product list">
+  <img src="docs/screenshots/detail.png" width="240" alt="Product detail">
+  <img src="docs/screenshots/history.png" width="240" alt="Viewed-product history">
+</p>
+
+Kotlin · Jetpack Compose · Hilt · Room · Retrofit · Kotlinx Serialization · Coil · Navigation Compose · modular Clean Architecture with `api`/`impl` feature modules and Gradle convention plugins. Products come from [dummyjson.com](https://dummyjson.com). Min SDK 24, compile SDK 37.
+
+## Get started
+
+This is a sample app, not a library: clone it and install a flavor.
+
+```bash
+git clone https://github.com/droidnest/android-mvi.git
+cd android-mvi
+./gradlew installUdfDebug
+```
+
+## The same screen in two styles
+
+`udf`, the default flavor:
+
+```kotlin
+fun onIntent(intent: ProductDetailUiIntent) {
+    when (intent) {
+        ProductDetailUiIntent.RetryClicked -> {
+            _uiState.value = ProductDetailUiState.Loading
+            loadProduct()
+        }
+    }
+}
+```
+
+`orbit`, the same intent through an Orbit container:
+
+```kotlin
+private fun retry() {
+    intent {
+        reduce { ProductDetailUiState.Loading }
+        loadProduct()
+    }
+}
+```
 
 ## MVI styles
 
@@ -43,3 +85,7 @@ diff -r feature/products/impl/src/testUdf feature/products/impl/src/testOrbit
 - `:feature:<name>:impl` — `src/main` holds domain, data, mappers, shared state types and the
   stateless `*Content` composables; `src/<flavor>` holds that style's contract, ViewModel or
   presenter and stateful `*Screen`; `src/test<Flavor>` holds its tests.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).
